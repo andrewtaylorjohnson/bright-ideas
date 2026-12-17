@@ -278,6 +278,10 @@ class CanvasEditor(initial: List<Element> = emptyList(), var measure: TextMeasur
     private var transformIds: Set<String> = emptySet()
     private var transformFrame: OrientedBox? = null
 
+    /** Guide lines showing what the selection being moved lined up with (empty when not snapped). */
+    var snapGuides: List<Guide> = emptyList()
+        private set
+
     /**
      * Call at the start of a move, resize or turn. Partly selected strokes are cut apart only
      * once the drag actually changes something, so a tap leaves the canvas as it was. Returns the
@@ -299,10 +303,25 @@ class CanvasEditor(initial: List<Element> = emptyList(), var measure: TextMeasur
         selectionAngle = angle
     }
 
-    /** Moves the selection by (dx, dy) from where it was at [beginTransform]. */
-    fun moveTo(dx: Float, dy: Float) {
+    /**
+     * Moves the selection by (dx, dy) from where it was at [beginTransform]. With [snap] > 0, a
+     * side of the selection that comes within [snap] of a side of something within [reach] lines
+     * up with it exactly (see [snapMove]); [snapGuides] then shows what it lined up with.
+     */
+    fun moveTo(dx: Float, dy: Float, snap: Float = 0f, reach: Float = 0f) {
         val start = transformStart ?: return
-        elements = start.map { if (it.id in transformIds) it.moved(dx, dy) else it }
+        var mx = dx; var my = dy
+        snapGuides = emptyList()
+        if (snap > 0f) {
+            val moving = start.filter { it.id in transformIds }.map { it.bounds }.reduceOrNull { a, b -> a.union(b) }
+            if (moving != null) {
+                val others = start.filter { it.id !in transformIds }.map { it.bounds }
+                val s = snapMove(moving.offset(dx, dy), others, snap, reach)
+                mx += s.dx; my += s.dy
+                snapGuides = s.guides
+            }
+        }
+        elements = start.map { if (it.id in transformIds) it.moved(mx, my) else it }
         keepTransformSelection(transformFrame?.angle ?: 0f)
     }
 
@@ -336,6 +355,7 @@ class CanvasEditor(initial: List<Element> = emptyList(), var measure: TextMeasur
     }
 
     fun endTransform() {
+        snapGuides = emptyList()
         transformStart = null
         transformIds = emptySet()
         transformFrame = null

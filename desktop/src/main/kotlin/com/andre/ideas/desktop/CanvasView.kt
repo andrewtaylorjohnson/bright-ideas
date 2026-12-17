@@ -124,6 +124,7 @@ fun CanvasView(state: EditorState, colors: AppColors, modifier: Modifier = Modif
 
     SideEffect {
         state.touchSlop = with(density) { 4.dp.toPx() }
+        state.snapPx = with(density) { Limits.SNAP_DP.dp.toPx() }
         state.handleRadius = with(density) { 9.dp.toPx() }
         state.selectionPad = with(density) { 4.dp.toPx() }
         state.rotateOffset = with(density) { 20.dp.toPx() }
@@ -365,6 +366,13 @@ fun CanvasView(state: EditorState, colors: AppColors, modifier: Modifier = Modif
             }
 
             val dash = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))
+            // guides along the sides a moved selection has lined up with (snapping)
+            state.editor.snapGuides.forEach { g ->
+                val a = state.toScreen(g.x1, g.y1); val b = state.toScreen(g.x2, g.y2)
+                val ext = 8.dp.toPx()
+                val dir = if (a.x == b.x) Offset(0f, ext) else Offset(ext, 0f)
+                drawLine(ink, a - dir, b + dir, strokeWidth = 1.dp.toPx())
+            }
             state.editor.selectionFrame()?.let { sel -> drawSelection(state, sel, ink, paper, dash) }
             state.marquee?.let { area ->
                 val b = area.box

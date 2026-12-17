@@ -31,4 +31,24 @@ class TextSizesTest {
         assertEquals(160f, TextSizes.larger(160f))
         assertEquals(16f, TextSizes.smaller(16f))
     }
+
+    @Test
+    fun brushSizesAreTenStepsFromTheThinnestToTheThickest() {
+        assertEquals(10, BrushSizes.STOPS.size)
+        assertEquals(Limits.MIN_BRUSH, BrushSizes.MIN)
+        assertEquals(Limits.MAX_BRUSH, BrushSizes.MAX)
+        assert(Limits.DEFAULT_BRUSH in BrushSizes.STOPS)
+        assertEquals(8f, BrushSizes.at(BrushSizes.position(8f)))
+        assertEquals(12f, BrushSizes.at(3.6f))
+        assertEquals(3.5f, BrushSizes.position(10f)) // halfway from 8 to 12
+    }
+
+    @Test
+    fun lineSizesAreTenStepsFromTheThinnestToTheThickest() {
+        assertEquals(10, LineSizes.STOPS.size)
+        assertEquals(Limits.MIN_LINE, LineSizes.MIN)
+        assertEquals(Limits.MAX_LINE, LineSizes.MAX)
+        assert(Limits.DEFAULT_LINE in LineSizes.STOPS)
+        assertEquals(LineSizes.STOPS, LineSizes.STOPS.sorted())
+    }
 }

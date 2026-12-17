@@ -3,6 +3,7 @@ package com.andre.ideas.desktop
 import com.andre.ideas.model.Tool
 import com.andre.ideas.model.MarqueeKind
 import com.andre.ideas.model.TextKind
+import com.andre.ideas.model.ToolSettings
 import com.andre.ideas.model.TextEdit
 import com.andre.ideas.model.Limits
 import com.andre.ideas.model.snapAngle
@@ -108,25 +109,28 @@ class EditorState(
     var version by mutableIntStateOf(0)
         private set
 
-    var tool by mutableStateOf(lastTool)
+    /** This canvas's own tool settings, as last left here (a new canvas starts on the defaults). */
+    private val savedTools = library.loadTools(canvasId)
+
+    var tool by mutableStateOf(savedTools.tool)
         private set
-    var erasing by mutableStateOf(lastErasing)
+    var erasing by mutableStateOf(savedTools.erasing)
         private set
-    var brushSize by mutableFloatStateOf(lastBrushSize)
+    var brushSize by mutableFloatStateOf(savedTools.brushSize)
         private set
-    var textSize by mutableFloatStateOf(lastTextSize)
+    var textSize by mutableFloatStateOf(savedTools.textSize)
         private set
-    var textKind by mutableStateOf(lastTextKind)
+    var textKind by mutableStateOf(savedTools.textKind)
         private set
-    var shapeKind by mutableStateOf(lastShapeKind)
+    var shapeKind by mutableStateOf(savedTools.shapeKind)
         private set
-    var shapeFilled by mutableStateOf(lastShapeFilled)
+    var shapeFilled by mutableStateOf(savedTools.shapeFilled)
         private set
-    var shapeWidth by mutableFloatStateOf(lastShapeWidth)
+    var shapeWidth by mutableFloatStateOf(savedTools.shapeWidth)
         private set
-    var polygonSides by mutableIntStateOf(lastPolygonSides)
+    var polygonSides by mutableIntStateOf(savedTools.polygonSides)
         private set
-    var marqueeKind by mutableStateOf(lastMarqueeKind)
+    var marqueeKind by mutableStateOf(savedTools.marqueeKind)
         private set
 
     // the view: screen = world * scale + offset
@@ -152,6 +156,8 @@ class EditorState(
 
     // set by the canvas from the screen's density
     var touchSlop = 6f
+    /** How near (screen px) a moved selection's side must come to another's to line up; 0 = off. */
+    var snapPx = 8f
     var handleRadius = 12f
     var selectionPad = 6f
     var rotateOffset = 30f
@@ -214,31 +220,37 @@ class EditorState(
         cancelLasso()
         if (t == Tool.Brush || t == Tool.Text || t == Tool.Shape) editor.clearSelection()
         tool = t
-        lastTool = t
+        rememberTools()
         eraserAt = null
         version++
     }
 
-    fun useEraser(on: Boolean) { erasing = on; lastErasing = on }
-    fun setBrush(size: Float) { brushSize = size; lastBrushSize = size }
-    fun setText(size: Float) { textSize = size; lastTextSize = size }
-    fun chooseTextKind(kind: TextKind) { textKind = kind; lastTextKind = kind }
+    fun useEraser(on: Boolean) { erasing = on; rememberTools() }
+    fun setBrush(size: Float) { brushSize = size; rememberTools() }
+    fun setText(size: Float) { textSize = size; rememberTools() }
+    fun chooseTextKind(kind: TextKind) { textKind = kind; rememberTools() }
     fun setShape(kind: ShapeKind) {
         if (kind != shapeKind) cancelLasso()
         shapeKind = kind
-        lastShapeKind = kind
+        rememberTools()
     }
-    fun setFilled(filled: Boolean) { shapeFilled = filled; lastShapeFilled = filled }
-    fun setLineWidth(width: Float) { shapeWidth = width; lastShapeWidth = width }
+    fun setFilled(filled: Boolean) { shapeFilled = filled; rememberTools() }
+    fun setLineWidth(width: Float) { shapeWidth = width; rememberTools() }
     fun setSides(sides: Int) {
         polygonSides = sides.coerceIn(Shape.MIN_SIDES, Shape.MAX_SIDES)
-        lastPolygonSides = polygonSides
+        rememberTools()
     }
     fun setMarquee(kind: MarqueeKind) {
         if (kind != marqueeKind) cancelLasso()
         marqueeKind = kind
-        lastMarqueeKind = kind
+        rememberTools()
     }
+
+    /** Saves this canvas's tool settings as they are now. */
+    private fun rememberTools() = library.saveTools(
+        canvasId,
+        ToolSettings(tool, erasing, brushSize, textSize, textKind, shapeKind, shapeFilled, shapeWidth, polygonSides, marqueeKind),
+    )
 
     fun undo() { if (textEdit == null && editor.undo()) changed() }
     fun redo() { if (textEdit == null && editor.redo()) changed() }
@@ -343,7 +355,7 @@ class EditorState(
         val nudge = 24f / scale
         if (clip.canvasId == canvasId && abs(dx) < nudge && abs(dy) < nudge) { dx = nudge; dy = nudge }
         editor.paste(clip.items, dx, dy)
-        if (tool != Tool.Select && tool != Tool.Marquee) { tool = Tool.Select; lastTool = Tool.Select }
+        if (tool != Tool.Select && tool != Tool.Marquee) { tool = Tool.Select; rememberTools() }
         changed()
     }
 
@@ -390,7 +402,7 @@ class EditorState(
     fun duplicate() {
         val nudge = 24f / scale
         if (editor.duplicateSelection(nudge, nudge).isEmpty()) return
-        if (tool != Tool.Select && tool != Tool.Marquee) { tool = Tool.Select; lastTool = Tool.Select }
+        if (tool != Tool.Select && tool != Tool.Marquee) { tool = Tool.Select; rememberTools() }
         changed()
     }
 
@@ -497,7 +509,7 @@ class EditorState(
                     if ((p - d.down).getDistance() < touchSlop) return
                     drag = d.copy(started = true)
                 }
-                editor.moveTo((p.x - d.down.x) / scale, (p.y - d.down.y) / scale)
+                editor.moveTo((p.x - d.down.x) / scale, (p.y - d.down.y) / scale, snapPx / scale, snapPx * (Limits.SNAP_REACH_DP / Limits.SNAP_DP) / scale)
                 version++
             }
             is Drag.Resize -> {
@@ -898,7 +910,7 @@ class EditorState(
         if (textEdit != null) finishTextEdit()
         // the real clip lands where the live one was drawn
         editor.addAudio(box.copy(id = CanvasEditor.newId(), file = file, durationMs = m.durationMs, levels = m.levels()))
-        if (tool != Tool.Marquee) { tool = Tool.Select; lastTool = Tool.Select }
+        if (tool != Tool.Marquee) { tool = Tool.Select; rememberTools() }
         changed()
     }
 
@@ -1128,7 +1140,7 @@ class EditorState(
             val w = wPx / scale; val h = hPx / scale
             editor.addImage(center.x - w / 2f, center.y - h / 2f, w, h, file)
             tool = Tool.Select
-            lastTool = Tool.Select
+            rememberTools()
             changed()
         }
     }
@@ -1164,17 +1176,6 @@ class EditorState(
         private var clipboard: Clipboard? = null
 
         const val DOUBLE_CLICK_MILLIS = 400L
-
-        private var lastTool = Tool.Text
-        private var lastErasing = false
-        private var lastBrushSize = Limits.DEFAULT_BRUSH
-        private var lastTextSize = Limits.DEFAULT_TEXT
-        private var lastTextKind = TextKind.Text
-        private var lastShapeKind = ShapeKind.Rectangle
-        private var lastShapeFilled = false
-        private var lastShapeWidth = Limits.DEFAULT_LINE
-        private var lastPolygonSides = Limits.DEFAULT_SIDES
-        private var lastMarqueeKind = MarqueeKind.Rectangle
     }
 }
 

@@ -126,6 +126,10 @@ class CanvasScreen(
     @Composable
     override fun Content() {
         val vm = viewModel
+        // a light tap of the motor (key presses, slider steps, picking up a list item), if the
+        // user has haptics on
+        val hapticsOn = LocalHapticsEnabled.current
+        SideEffect { vm.haptic = { if (hapticsOn) vibrator.click() } }
 
         LightTheme(colors = appColors()) {
             // where each toolbar button's box sits (in root pixels), so its option bar can dock on it
@@ -169,7 +173,7 @@ class CanvasScreen(
                                         .border(OUTLINE, LightThemeTokens.colors.content),
                                 ) {
                                     OptionBar(TEXT_BAR_WIDTH.gridUnitsAsDp()) {
-                                        TextSizeSlider(edit.fontSize, vm::setEditSize)
+                                        TextSizeSlider(edit.fontSize, vm::setEditSize) { vm.haptic() }
                                     }
                                 }
                             }
@@ -363,8 +367,6 @@ class CanvasScreen(
     private fun Keyboard(vm: CanvasViewModel) {
         val options = rememberKeyboardOptions()
         LaunchedEffect(options) { options.collect { vm.keyboardOptions.value = it } }
-        val hapticsOn = LocalHapticsEnabled.current
-        SideEffect { vm.haptic = { if (hapticsOn) vibrator.click() } }
         LightEmbeddedLp3Keyboard(viewModel = vm.keyboard)
     }
 }

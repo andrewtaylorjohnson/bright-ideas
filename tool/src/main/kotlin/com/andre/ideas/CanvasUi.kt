@@ -47,6 +47,9 @@ import androidx.compose.ui.unit.dp
 import com.andre.ideas.model.Shape
 import com.andre.ideas.model.ShapeKind
 import com.andre.ideas.model.TextSizes
+import com.andre.ideas.model.BrushSizes
+import com.andre.ideas.model.LineSizes
+import com.andre.ideas.model.SizeSteps
 import com.thelightphone.sdk.ui.LightText
 import com.thelightphone.sdk.ui.LightTextVariant
 import com.thelightphone.sdk.ui.LightThemeTokens
@@ -270,6 +273,8 @@ fun SizeSlider(
 ) {
     val ink = LightThemeTokens.colors.content
     val paper = LightThemeTokens.colors.background
+    // the gesture below outlives recompositions, so it must always call the latest onChange
+    val latestOnChange by rememberUpdatedState(onChange)
     Row(
         modifier.fillMaxWidth().height(OPTION_ROW.gridUnitsAsDp()),
         verticalAlignment = Alignment.CenterVertically,
@@ -282,7 +287,7 @@ fun SizeSlider(
                     fun setFrom(x: Float) {
                         val inset = 10.dp.toPx()
                         val f = ((x - inset) / (size.width - inset * 2)).coerceIn(0f, 1f)
-                        onChange(min + f * (max - min))
+                        latestOnChange(min + f * (max - min))
                     }
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -331,21 +336,36 @@ fun SizeNumber(size: Float) {
 }
 
 /**
- * The text size control: − and + step through [TextSizes.STOPS], and the slider between them
- * snaps to those sizes (each gets an equal share of it), with the size shown as a number.
+ * A size slider that snaps to [steps] (each size gets an equal share of it), with [preview] at
+ * its right. [onStep] runs each time it lands on a different size (a haptic tick on the phone).
  */
 @Composable
-fun TextSizeSlider(size: Float, onChange: (Float) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        OptionWord("−", enabled = size > TextSizes.MIN) { onChange(TextSizes.smaller(size)) }
-        SizeSlider(
-            TextSizes.position(size), 0f, (TextSizes.STOPS.size - 1).toFloat(),
-            onChange = { onChange(TextSizes.at(it)) },
-            previewWidth = 2.6f.gridUnitsAsDp(),
-            modifier = Modifier.weight(1f),
-        ) { SizeNumber(size) }
-        OptionWord("+", enabled = size < TextSizes.MAX) { onChange(TextSizes.larger(size)) }
-    }
+fun SteppedSizeSlider(
+    size: Float,
+    steps: SizeSteps,
+    onChange: (Float) -> Unit,
+    onStep: () -> Unit,
+    previewWidth: Dp = OPTION_ROW.gridUnitsAsDp(),
+    preview: @Composable () -> Unit,
+) {
+    SizeSlider(
+        steps.position(size), 0f, steps.LAST,
+        onChange = {
+            val s = steps.at(it)
+            if (s != size) {
+                onStep()
+                onChange(s)
+            }
+        },
+        previewWidth = previewWidth,
+        preview = preview,
+    )
+}
+
+/** The text size control: snaps to [TextSizes.STOPS], with the size shown as a number. */
+@Composable
+fun TextSizeSlider(size: Float, onChange: (Float) -> Unit, onStep: () -> Unit) {
+    SteppedSizeSlider(size, TextSizes, onChange, onStep, previewWidth = 2.6f.gridUnitsAsDp()) { SizeNumber(size) }
 }
 
 /** How wide the text bars (the text tool's, and the size bar while typing) are, in grid units. */
@@ -415,7 +435,7 @@ fun PopupContent(popup: Popup, vm: CanvasViewModel) {
                     OptionButton(textIcon(k), vm.textKind == k) { vm.chooseTextKind(k) }
                 }
             }
-            TextSizeSlider(vm.textSize, vm::setText)
+            TextSizeSlider(vm.textSize, vm::setText) { vm.haptic() }
         }
 
         Popup.Brush -> OptionBar(15f.gridUnitsAsDp()) {
@@ -423,7 +443,7 @@ fun PopupContent(popup: Popup, vm: CanvasViewModel) {
                 OptionButton(ToolIcons.Brush, !vm.erasing) { vm.useEraser(false) }
                 OptionButton(ToolIcons.Eraser, vm.erasing) { vm.useEraser(true) }
             }
-            SizeSlider(vm.brushSize, Limits.MIN_BRUSH, Limits.MAX_BRUSH, vm::setBrush) {
+            SteppedSizeSlider(vm.brushSize, BrushSizes, vm::setBrush, { vm.haptic() }) {
                 if (vm.erasing) DotPreview(vm.eraserRadius * 2f * vm.scale, hollow = true)
                 else DotPreview(vm.brushSize * vm.scale)
             }
@@ -451,7 +471,7 @@ fun PopupContent(popup: Popup, vm: CanvasViewModel) {
                     OptionButton(shapeIcon(k, vm.shapeFilled), kind == k) { vm.setShape(k) }
                 }
             }
-            SizeSlider(vm.shapeWidth, Limits.MIN_LINE, Limits.MAX_LINE, vm::setLineWidth) {
+            SteppedSizeSlider(vm.shapeWidth, LineSizes, vm::setLineWidth, { vm.haptic() }) {
                 DotPreview(vm.shapeWidth * vm.scale)
             }
         }

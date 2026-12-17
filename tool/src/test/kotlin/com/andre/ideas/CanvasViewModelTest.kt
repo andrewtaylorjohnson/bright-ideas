@@ -1,6 +1,8 @@
 package com.andre.ideas
 
 import com.andre.ideas.model.Tool
+import com.andre.ideas.model.Limits
+import kotlinx.coroutines.runBlocking
 import com.andre.ideas.model.MarqueeKind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -15,9 +17,8 @@ import kotlin.test.assertEquals
 
 /** Drives the canvas the way fingers do, without a screen. */
 class CanvasViewModelTest {
-    private fun vm(): CanvasViewModel {
-        val dir: File = Files.createTempDirectory("ideas").toFile()
-        return CanvasViewModel("n", CanvasStore(dir)) { null }.apply {
+    private fun vm(id: String = "n", store: CanvasStore = CanvasStore(Files.createTempDirectory("ideas").toFile())): CanvasViewModel {
+        return CanvasViewModel(id, store) { null }.apply {
             viewport = IntSize(1000, 1000)
             // what a 3x phone screen gives (see CanvasSurface)
             touchSlop = 30f
@@ -37,6 +38,28 @@ class CanvasViewModelTest {
     }
 
     private fun CanvasViewModel.tap(p: Offset) = swipe(listOf(p, p))
+
+    @Test
+    fun eachCanvasKeepsItsOwnToolSettingsAndANewOneStartsOnSelect() {
+        val store = CanvasStore(Files.createTempDirectory("ideas").toFile())
+        val a = vm("a", store)
+        assertEquals(Tool.Select, a.tool)
+        assertEquals(Limits.DEFAULT_BRUSH, a.brushSize)
+        a.pickTool(Tool.Brush)
+        a.setBrush(20f)
+        a.useEraser(true)
+        runBlocking { store.awaitSaves() }
+
+        val b = vm("b", store) // another canvas starts on the defaults
+        assertEquals(Tool.Select, b.tool)
+        assertEquals(Limits.DEFAULT_BRUSH, b.brushSize)
+        assertEquals(false, b.erasing)
+
+        val again = vm("a", store) // and the first comes back as it was left
+        assertEquals(Tool.Brush, again.tool)
+        assertEquals(20f, again.brushSize)
+        assertEquals(true, again.erasing)
+    }
 
     @Test
     fun aDoubleTapClosesTheLassoAndBackCancelsIt() {

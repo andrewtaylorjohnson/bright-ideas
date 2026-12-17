@@ -8,6 +8,8 @@ import com.andre.ideas.model.SHAPE_ORDER
 import com.andre.ideas.shapeIcon
 import com.andre.ideas.textIcon
 import com.andre.ideas.model.TextSizes
+import com.andre.ideas.model.BrushSizes
+import com.andre.ideas.model.LineSizes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -310,12 +312,10 @@ private fun ToolOptions(state: EditorState, colors: AppColors) {
                 }
                 Spacer(Modifier.width(12.dp))
                 Label("SIZE", colors.dim, Type.button)
-                // snaps to the same sizes as the phone; − and + step one size at a time
-                TextButton("−", colors) { state.setText(TextSizes.smaller(state.textSize)) }
-                Slider(TextSizes.position(state.textSize), 0f..(TextSizes.STOPS.size - 1).toFloat(), colors) {
+                // snaps to the same sizes as the phone
+                Slider(TextSizes.position(state.textSize), 0f..TextSizes.LAST, colors) {
                     state.setText(TextSizes.at(it))
                 }
-                TextButton("+", colors) { state.setText(TextSizes.larger(state.textSize)) }
                 Label("${state.textSize.roundToInt()}", colors.ink, Type.detail)
             }
             Tool.Brush -> {
@@ -323,7 +323,7 @@ private fun ToolOptions(state: EditorState, colors: AppColors) {
                 TextButton("Erase", colors.takeIf { state.erasing } ?: colors.copy(ink = colors.dim)) { state.useEraser(true) }
                 Spacer(Modifier.width(12.dp))
                 Label("SIZE", colors.dim, Type.button)
-                Slider(state.brushSize, Limits.MIN_BRUSH..Limits.MAX_BRUSH, colors) { state.setBrush(it) }
+                Slider(BrushSizes.position(state.brushSize), 0f..BrushSizes.LAST, colors) { state.setBrush(BrushSizes.at(it)) }
                 // how big it looks at the current zoom
                 val dot = with(density) { (state.brushSize * (if (state.erasing) 3f else 1f) * state.scale).coerceIn(1f, 64f).toDp() }
                 Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
@@ -348,7 +348,7 @@ private fun ToolOptions(state: EditorState, colors: AppColors) {
                 }
                 Spacer(Modifier.width(8.dp))
                 Label("LINE", colors.dim, Type.button)
-                Slider(state.shapeWidth, Limits.MIN_LINE..Limits.MAX_LINE, colors, width = 140.dp) { state.setLineWidth(it) }
+                Slider(LineSizes.position(state.shapeWidth), 0f..LineSizes.LAST, colors, width = 140.dp) { state.setLineWidth(LineSizes.at(it)) }
                 if (state.shapeKind == ShapeKind.Freeform) {
                     Spacer(Modifier.width(8.dp))
                     Label("Click each corner; click the first one (or double-click) to finish", colors.dim, Type.detail)

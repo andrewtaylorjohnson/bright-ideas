@@ -90,6 +90,7 @@ fun CanvasSurface(vm: CanvasViewModel, modifier: Modifier = Modifier) {
 
     SideEffect {
         vm.touchSlop = with(density) { 10.dp.toPx() }
+        vm.snapPx = with(density) { Limits.SNAP_DP.dp.toPx() }
         vm.handleRadius = with(density) { 20.dp.toPx() }
         vm.selectionPad = with(density) { 4.dp.toPx() }
         vm.rotateOffset = with(density) { 22.dp.toPx() }
@@ -237,6 +238,13 @@ fun CanvasSurface(vm: CanvasViewModel, modifier: Modifier = Modifier) {
             }
 
             val dash = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))
+            // guides along the sides a moved selection has lined up with (snapping)
+            vm.editor.snapGuides.forEach { g ->
+                val a = vm.toScreen(g.x1, g.y1); val b = vm.toScreen(g.x2, g.y2)
+                val ext = 8.dp.toPx()
+                val dir = if (a.x == b.x) Offset(0f, ext) else Offset(ext, 0f)
+                drawLine(ink, a - dir, b + dir, strokeWidth = 1.dp.toPx())
+            }
             vm.editor.selectionFrame()?.let { sel -> drawSelection(vm, sel, ink, paper, dash) }
             vm.marquee?.let { area ->
                 val b = area.box

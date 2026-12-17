@@ -5,6 +5,7 @@ import com.andre.ideas.model.CanvasMeta
 import com.andre.ideas.model.Folder
 import com.andre.ideas.model.FolderFile
 import com.andre.ideas.model.Folders
+import com.andre.ideas.model.ToolSettings
 import com.andre.ideas.model.mediaFiles
 import kotlinx.serialization.json.Json
 import java.awt.RenderingHints
@@ -33,6 +34,8 @@ class Library(val root: File) {
     private val canvases = File(root, "canvases").apply { mkdirs() }
     private val baseDir = File(root, ".sync/base").apply { mkdirs() }
     private val lock = Any()
+    /** Each canvas's own tool settings, `<id>.json`: this computer's, never synced. */
+    private val toolsDir = File(root, ".tools")
 
     fun dir(id: String) = File(canvases, id)
     fun imageDir(id: String) = File(dir(id), "images")
@@ -57,6 +60,24 @@ class Library(val root: File) {
             val to = File(dir, n)
             if (!to.exists()) File(clipDir, n).takeIf { it.isFile }?.copyTo(to)
         }
+    }
+
+    /** Canvas [id]'s tool settings, or the defaults (a new canvas, or one never opened here). */
+    fun loadTools(id: String): ToolSettings =
+        runCatching { json.decodeFromString<ToolSettings>(File(toolsDir, "$id.json").readText()) }
+            .getOrNull() ?: ToolSettings()
+
+    fun saveTools(id: String, settings: ToolSettings) {
+        runCatching {
+            toolsDir.mkdirs()
+            File(toolsDir, "$id.json").writeText(json.encodeToString(ToolSettings.serializer(), settings))
+        }
+    }
+
+    /** Drops the tool settings of canvases that are gone. */
+    fun pruneTools() {
+        val ids = ids()
+        toolsDir.listFiles().orEmpty().filter { it.name.removeSuffix(".json") !in ids }.forEach { it.delete() }
     }
 
     fun ids(): Set<String> = synchronized(lock) {

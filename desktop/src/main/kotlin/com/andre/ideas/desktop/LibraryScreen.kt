@@ -101,7 +101,7 @@ fun LibraryScreen(
 
     fun reload() {
         scope.launch {
-            val (f, c) = withContext(Dispatchers.IO) { library.awaitSaves(); library.folders() to library.list() }
+            val (f, c) = withContext(Dispatchers.IO) { library.awaitSaves(); library.pruneTools(); library.folders() to library.list() }
             folders = f
             canvases = c
             if (folder != null && f.none { it.id == folder }) onFolder(null)

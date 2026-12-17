@@ -11,6 +11,7 @@ import com.andre.ideas.model.CanvasMeta
 import com.andre.ideas.model.Folder
 import com.andre.ideas.model.FolderFile
 import com.andre.ideas.model.Folders
+import com.andre.ideas.model.ToolSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -56,6 +57,12 @@ class CanvasStore(filesDir: File) {
      */
     private val clipDir = File(filesDir, "clipboard")
 
+    /**
+     * Each canvas's own tool settings, `<id>.json` (see [ToolSettings]). Kept apart from the
+     * canvases so they're never shared with Tool Manager or synced.
+     */
+    private val toolsDir = File(filesDir, "tool-settings")
+
     private fun dir(id: String) = File(root, id)
     fun imageDir(id: String) = File(dir(id), "images")
 
@@ -67,7 +74,34 @@ class CanvasStore(filesDir: File) {
 
     /** Every folder, tidied (see [Folders.tidy]), and every canvas, newest first. */
     suspend fun listAll(): Pair<List<Folder>, List<CanvasMeta>> = withContext(Dispatchers.IO) {
-        lock.withLock { readFolders() to listCanvasesLocked() }
+        lock.withLock {
+            val canvases = listCanvasesLocked()
+            // settings of canvases that are gone (deleted, left empty, or deleted by a sync)
+            val ids = canvases.mapTo(HashSet()) { it.id }
+            toolsDir.listFiles().orEmpty().filter { it.name.removeSuffix(".json") !in ids }.forEach { it.delete() }
+            readFolders() to canvases
+        }
+    }
+
+    /** Canvas [id]'s tool settings, or the defaults (a new canvas, or one never opened here). */
+    fun loadTools(id: String): ToolSettings =
+        runCatching { json.decodeFromString<ToolSettings>(File(toolsDir, "$id.json").readText()) }
+            .getOrNull() ?: ToolSettings()
+
+    /** Saves canvas [id]'s tool settings in the background; only the latest is written. */
+    fun saveToolsLater(id: String, settings: ToolSettings) {
+        synchronized(toolsPending) { toolsPending[id] = settings }
+        val job = saveScope.launch {
+            toolsLock.withLock {
+                val s = synchronized(toolsPending) { toolsPending.remove(id) } ?: return@withLock
+                runCatching {
+                    toolsDir.mkdirs()
+                    writeAtomically(File(toolsDir, "$id.json"), json.encodeToString(ToolSettings.serializer(), s))
+                }
+            }
+        }
+        synchronized(pending) { pending += job }
+        job.invokeOnCompletion { synchronized(pending) { pending -= job } }
     }
 
     private fun listCanvasesLocked() = root.listFiles().orEmpty()
@@ -285,6 +319,8 @@ class CanvasStore(filesDir: File) {
         private val lock = Mutex()
 
         private val pending = mutableSetOf<Job>()
+        private val toolsPending = mutableMapOf<String, ToolSettings>()
+        private val toolsLock = Mutex()
         private val saveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         @Volatile private var clipJob: Job? = null
 

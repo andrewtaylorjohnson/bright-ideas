@@ -10,13 +10,13 @@ plugins {
 group = "com.andre.ideas"
 version = "1.0.0"
 
-// The phone tool's canvas model (elements, every edit, undo, smoothing, JSON) and its tool icons
-// are shared, not copied by hand: this copies them from ../tool on every build, so the desktop
+// The phone tool's canvas model (elements, every edit, undo, smoothing, JSON), its editor
+// (CanvasController: tools, gestures, typing, clips) and its tool icons are shared, not copied by hand: this copies them from ../tool on every build, so the desktop
 // always reads and writes canvases exactly the way the phone does.
 val sharedSrc = layout.buildDirectory.dir("shared-src")
 val copyShared by tasks.registering(Sync::class) {
     from("../tool/src/main/kotlin") {
-        include("com/andre/ideas/model/**", "com/andre/ideas/ToolIcons.kt", "com/andre/ideas/ListText.kt", "com/andre/ideas/AudioDraw.kt")
+        include("com/andre/ideas/model/**", "com/andre/ideas/ToolIcons.kt", "com/andre/ideas/ListText.kt", "com/andre/ideas/AudioDraw.kt", "com/andre/ideas/CanvasController.kt", "com/andre/ideas/SyncClient.kt")
     }
     into(sharedSrc)
 }
@@ -31,6 +31,10 @@ dependencies {
     implementation(compose.material3)
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.2")
+    // live sync (the same client library the phone uses)
+    implementation("io.ktor:ktor-client-core:3.4.2")
+    implementation("io.ktor:ktor-client-okhttp:3.4.2")
+    implementation("com.google.zxing:core:3.5.3")
     testImplementation(kotlin("test"))
 }
 
@@ -44,6 +48,12 @@ tasks.register<JavaExec>("liveCheck") {
     classpath = sourceSets.test.get().runtimeClasspath
     mainClass = "com.andre.ideas.desktop.LiveCheckKt"
     workingDir = rootDir.parentFile.parentFile
+}
+
+// Two devices syncing live through a local sync server (`npm run dev` in ../server first; see LiveSyncCheck.kt).
+tasks.register<JavaExec>("liveSyncCheck") {
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass = "com.andre.ideas.desktop.LiveSyncCheck"
 }
 
 // Draws the screens to PNGs without a window (see RenderCheck.kt).

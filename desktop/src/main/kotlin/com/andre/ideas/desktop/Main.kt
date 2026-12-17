@@ -40,6 +40,13 @@ private fun App(keys: KeyRouter) {
     val library = remember { Library.default() }
     val sync = remember { SyncStatus() }
     var settings by remember { mutableStateOf(DesktopSettings.load()) }
+    // live sync (once paired): on while the app is open
+    var liveChanges by remember { mutableStateOf(0) }
+    val live = remember { DesktopSync(library, onRemoteChange = { liveChanges++ }) }
+    DisposableEffect(live) {
+        live.start()
+        onDispose { live.stop() }
+    }
     var screen by remember { mutableStateOf<Screen>(Screen.Library) }
     // the folder the list shows, kept while a canvas is open
     var folder by remember { mutableStateOf<String?>(null) }
@@ -52,9 +59,10 @@ private fun App(keys: KeyRouter) {
             onFolder = { folder = it },
             onOpen = { id, folder -> screen = Screen.Canvas(id, folder) },
             onSettings = { screen = Screen.Settings },
+            liveChanges = liveChanges,
         )
         Screen.Settings -> SettingsScreen(
-            library, colors, settings,
+            library, live, colors, settings,
             onChange = { settings = it; it.save() },
             onBack = { screen = Screen.Library },
         )

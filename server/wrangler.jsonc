@@ -1,0 +1,16 @@
+{
+  "name": "bright-ideas",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "durable_objects": {
+    "bindings": [{ "name": "LIBRARY", "class_name": "Library" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Library"] }],
+  // the website (built by `gradlew wasmJsBrowserDistribution` in ../web), served from the same address
+  "assets": {
+    "directory": "../web/build/dist/wasmJs/productionExecutable",
+    "not_found_handling": "none"
+  }
+  // pictures and clips are kept in the Library's own storage (no R2 bucket, so no card needed)
+  // SETUP_SECRET: set with `npx wrangler secret put SETUP_SECRET` (locally: .dev.vars)
+}

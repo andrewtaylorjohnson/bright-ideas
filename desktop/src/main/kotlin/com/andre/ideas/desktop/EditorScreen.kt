@@ -186,7 +186,7 @@ fun EditorScreen(
                     // recording: a dot and the time so far; click to stop
                     Row(
                         Modifier
-                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { state.finishRecording() }
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { state.stopRecording() }
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

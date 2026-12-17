@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,9 +33,18 @@ import com.thelightphone.sdk.ui.lightClickable
 /** The tool's settings, opened from the gear on the list of canvases. */
 class SettingsScreen(sealedActivity: SealedLightActivity) : SimpleLightScreen<Unit>(sealedActivity) {
 
+    override fun willShow() = PhoneSync.start(lightContext.filesDir)
+
+    override fun onAppPause() = PhoneSync.stop()
+
     @Composable
     override fun Content() {
         var settings by remember { mutableStateOf(AppSettings.load(lightContext.filesDir)) }
+        val files = lightContext.filesDir
+        val status by PhoneSync.status.collectAsState()
+        var paired by remember { mutableStateOf(PhoneSync.pairing(files) != null) }
+        var confirmUnpair by remember { mutableStateOf(false) }
+        val scope = rememberCoroutineScope()
 
         fun change(new: AppSettings) {
             settings = new
@@ -60,6 +72,42 @@ class SettingsScreen(sealedActivity: SealedLightActivity) : SimpleLightScreen<Un
                         size = 2.5f,
                     )
                 }
+                // live sync with the user's own server: off until paired
+                val syncLabel = when {
+                    !paired -> "Sync"
+                    else -> "Sync: " + when (status) {
+                        SyncStatus.Online -> "on"
+                        SyncStatus.Connecting -> "connecting"
+                        SyncStatus.Offline -> "offline"
+                        SyncStatus.Unpaired -> "unpaired by the server"
+                        SyncStatus.Off -> "paused"
+                    }
+                }
+                val syncAction = when {
+                    !paired -> "Pair"
+                    confirmUnpair -> "Tap to unpair"
+                    else -> "Unpair"
+                }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .lightClickable {
+                            when {
+                                !paired -> navigateTo(::PairScreen) { ok -> paired = ok || PhoneSync.pairing(files) != null }
+                                !confirmUnpair -> confirmUnpair = true
+                                else -> scope.launch {
+                                    PhoneSync.unpair(files)
+                                    paired = false
+                                    confirmUnpair = false
+                                }
+                            }
+                        }
+                        .padding(horizontal = 1.5f.gridUnitsAsDp(), vertical = 1f.gridUnitsAsDp()),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LightText(syncLabel, LightTextVariant.Copy, modifier = Modifier.weight(1f))
+                    LightText(syncAction, LightTextVariant.Fine)
+                }
                 // what happens to the user's data (Light's guidelines ask tools to say so)
                 LightText(
                     PRIVACY_NOTE,
@@ -71,6 +119,7 @@ class SettingsScreen(sealedActivity: SealedLightActivity) : SimpleLightScreen<Un
     }
 }
 
-const val PRIVACY_NOTE = "Your canvases stay on this phone. Bright Ideas has no internet access, " +
-    "and nothing is tracked or collected. Canvases leave the phone only if you sync them with " +
-    "the Bright Ideas desktop app over USB."
+const val PRIVACY_NOTE = "Your canvases stay on this phone, and nothing is tracked or collected. " +
+    "Bright Ideas uses the internet only if you pair it with your own Bright Ideas sync server: " +
+    "then your canvases, pictures and voice clips are also kept there, to keep your devices in " +
+    "step. Sync is off until you pair."

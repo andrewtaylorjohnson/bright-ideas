@@ -1,0 +1,15 @@
+{
+  "name": "bright-ideas-sync",
+  "private": true,
+  "description": "Live sync for Bright Ideas: a Cloudflare Worker with one Durable Object",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "*",
+    "typescript": "*",
+    "wrangler": "^4.175.0"
+  }
+}

@@ -125,6 +125,35 @@ class CanvasEditor(initial: List<Element> = emptyList(), var measure: TextMeasur
         future.clear()
     }
 
+    /**
+     * Takes in changes made on another device while this canvas is open: [changes] are elements
+     * to add or replace (or remove, when null), by id, and [order] the stacking order, if it
+     * changed. Undo and redo keep working on this device's own edits: the same changes are made
+     * to every step they hold, so undoing never brings back what the other device changed.
+     */
+    fun applyRemote(changes: Map<String, Element?>, order: List<String>?) {
+        if (changes.isEmpty() && order == null) return
+        // elements new to this device go into every undo step (undo never takes them away); a
+        // change to one already here only updates the steps it's in
+        val here = elements.mapTo(HashSet()) { it.id }
+        fun rebase(state: List<Element>, reorder: Boolean): List<Element> {
+            val byId = LinkedHashMap<String, Element>()
+            state.forEach { byId[it.id] = it }
+            for ((id, e) in changes) when {
+                e == null -> byId.remove(id)
+                id in byId || id !in here -> byId[id] = e
+            }
+            return if (reorder) LiveSync.orderBy(byId, order) else byId.values.toList()
+        }
+        val wasRedoable = elements === futureBase
+        val next = rebase(elements, order != null)
+        for (i in history.indices) history[i] = rebase(history[i], false)
+        for (i in future.indices) future[i] = rebase(future[i], false)
+        elements = next
+        futureBase = if (wasRedoable) next else futureBase
+        selection = selection.filterTo(mutableSetOf()) { id -> next.any { it.id == id } }
+    }
+
     fun undo(): Boolean {
         val previous = history.removeLastOrNull() ?: return false
         // anything edited since the last undo means the old redo steps no longer apply

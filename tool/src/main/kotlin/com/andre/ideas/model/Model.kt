@@ -10,6 +10,9 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+/** A canvas whose file is there but can't be read: damaged, or saved by a newer version. */
+class UnreadableCanvas(cause: Throwable) : Exception("it can't be read (damaged, or from a newer version)", cause)
+
 /** An axis-aligned rectangle in canvas ("world") coordinates. */
 @Serializable
 data class Box(val left: Float, val top: Float, val right: Float, val bottom: Float) {

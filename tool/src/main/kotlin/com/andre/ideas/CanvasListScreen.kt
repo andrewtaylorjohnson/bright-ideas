@@ -76,7 +76,13 @@ class CanvasListViewModel(private val store: CanvasStore) : LightViewModel<Unit>
 
     override fun onScreenShow(screen: SimpleLightScreen<Unit>) {
         super.onScreenShow(screen)
+        PhoneSync.start(store.filesDir)
         reload()
+    }
+
+    override fun onAppPause() {
+        PhoneSync.stop()
+        super.onAppPause()
     }
 
     fun reload() {

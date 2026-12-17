@@ -79,24 +79,26 @@ class CanvasScreen(
     override val viewModelClass get() = CanvasViewModel::class.java
 
     override fun createViewModel() =
-        CanvasViewModel(canvasId, CanvasStore(lightContext.filesDir), clipAudio, folder) { item ->
-            lightContext.media.readItem(item) { it.readBytes() }
+        CanvasViewModel(lightContext.filesDir) { scope ->
+            PhoneCanvas(canvasId, CanvasStore(lightContext.filesDir), clipAudio, folder, scope) { item ->
+                lightContext.media.readItem(item) { it.readBytes() }
+            }
         }
 
     private fun rename() {
         editText(
             title = "Canvas name",
-            text = viewModel.name ?: "",
+            text = viewModel.canvas.name ?: "",
             singleLine = true,
             submitLabel = "DONE",
         ) { result ->
-            if (result is LightTextEditResult.Submitted) viewModel.rename(result.text)
+            if (result is LightTextEditResult.Submitted) viewModel.canvas.rename(result.text)
         }
     }
 
     private fun pickImage() {
-        viewModel.closePopup()
-        navigateTo(::ImagePickerScreen) { item -> viewModel.insertImage(item) }
+        viewModel.canvas.closePopup()
+        navigateTo(::ImagePickerScreen) { item -> viewModel.canvas.insertImage(item) }
     }
 
     /**
@@ -104,7 +106,7 @@ class CanvasScreen(
      * again), or stops it.
      */
     private fun record(scope: CoroutineScope, ask: PermissionRequestLauncher?) {
-        val vm = viewModel
+        val vm = viewModel.canvas
         vm.closePopup()
         if (vm.recording) {
             vm.stopRecording()
@@ -125,7 +127,7 @@ class CanvasScreen(
 
     @Composable
     override fun Content() {
-        val vm = viewModel
+        val vm = viewModel.canvas
         // a light tap of the motor (key presses, slider steps, picking up a list item), if the
         // user has haptics on
         val hapticsOn = LocalHapticsEnabled.current
@@ -197,7 +199,7 @@ class CanvasScreen(
     }
 
     @Composable
-    private fun TopBar(vm: CanvasViewModel) {
+    private fun TopBar(vm: PhoneCanvas) {
         @Suppress("UNUSED_VARIABLE")
         val v = vm.version // undo, redo and the selection follow edits
         val editing = vm.textEdit != null
@@ -321,7 +323,7 @@ class CanvasScreen(
     }
 
     @Composable
-    private fun Toolbar(vm: CanvasViewModel, anchors: MutableMap<Popup, Rect>, onRecord: () -> Unit) {
+    private fun Toolbar(vm: PhoneCanvas, anchors: MutableMap<Popup, Rect>, onRecord: () -> Unit) {
         @Suppress("UNUSED_VARIABLE")
         val v = vm.version
         BoxWithConstraints(
@@ -364,7 +366,7 @@ class CanvasScreen(
 
     /** Light's own keyboard, in place of the toolbar, typing straight into the text on the canvas. */
     @Composable
-    private fun Keyboard(vm: CanvasViewModel) {
+    private fun Keyboard(vm: PhoneCanvas) {
         val options = rememberKeyboardOptions()
         LaunchedEffect(options) { options.collect { vm.keyboardOptions.value = it } }
         LightEmbeddedLp3Keyboard(viewModel = vm.keyboard)

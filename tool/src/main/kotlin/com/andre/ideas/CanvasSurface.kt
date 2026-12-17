@@ -64,7 +64,7 @@ import kotlin.math.max
 
 /** The framed, endless drawing surface. */
 @Composable
-fun CanvasSurface(vm: CanvasViewModel, modifier: Modifier = Modifier) {
+fun CanvasSurface(vm: PhoneCanvas, modifier: Modifier = Modifier) {
     val colors = LightThemeTokens.colors
     val ink = colors.content
     val paper = colors.background
@@ -268,12 +268,12 @@ fun CanvasSurface(vm: CanvasViewModel, modifier: Modifier = Modifier) {
 }
 
 /** One finger uses the current tool; two fingers pan and zoom. */
-private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.canvasGestures(vm: CanvasViewModel) {
+private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.canvasGestures(vm: PhoneCanvas) {
     awaitEachGesture {
         val first = awaitFirstDown(requireUnconsumed = false)
         first.consume()
         vm.onDown(first.position)
-        // held still long enough, a list item can be picked up (see CanvasViewModel.onHold)
+        // held still long enough, a list item can be picked up (see PhoneCanvas.onHold)
         val holdAt = first.uptimeMillis + Limits.HOLD_ITEM_MILLIS
         var holding = true
         var multi = false
@@ -373,7 +373,7 @@ private fun DrawScope.drawShape(s: Shape, ink: Color) {
     }
 }
 
-private fun DrawScope.drawPicture(vm: CanvasViewModel, e: ImageBox, ink: Color) {
+private fun DrawScope.drawPicture(vm: PhoneCanvas, e: ImageBox, ink: Color) {
     val bitmap = vm.images[e.file]
     rotate(e.rotation, pivot = Offset(e.x, e.y)) {
         if (bitmap == null) {
@@ -392,7 +392,7 @@ private fun DrawScope.drawPicture(vm: CanvasViewModel, e: ImageBox, ink: Color) 
  * The polygon lasso being placed: dashed sides through its corners, a fainter dashed side back
  * to the start to preview the shape, and a ring on the first corner (tap it to close).
  */
-private fun DrawScope.drawLassoPolygon(vm: CanvasViewModel, ink: Color, paper: Color, dash: PathEffect) {
+private fun DrawScope.drawLassoPolygon(vm: PhoneCanvas, ink: Color, paper: Color, dash: PathEffect) {
     val pts = vm.lassoPolygon.toList().chunked(2) { (x, y) -> vm.toScreen(x, y) }
     if (pts.isEmpty()) return
     // a freeform shape draws its own sides (in canvas units); only the corner marks go on top
@@ -415,7 +415,7 @@ private fun DrawScope.drawLassoPolygon(vm: CanvasViewModel, ink: Color, paper: C
  * A freeform polygon shape being placed (drawn in canvas units): its sides so far at the line
  * thickness, a faint side back to the first corner, and a faint fill if it'll be filled.
  */
-private fun DrawScope.drawFreeformInProgress(vm: CanvasViewModel, ink: Color) {
+private fun DrawScope.drawFreeformInProgress(vm: PhoneCanvas, ink: Color) {
     val pts = vm.lassoPolygon.toList()
     if (pts.size < 4) {
         drawCircle(ink, vm.shapeWidth / 2f, Offset(pts[0], pts[1]))
@@ -430,15 +430,15 @@ private fun DrawScope.drawFreeformInProgress(vm: CanvasViewModel, ink: Color) {
 }
 
 /** The dashed frame, its handles and the rotate handle, all turned with the selection. */
-private fun DrawScope.drawSelection(vm: CanvasViewModel, sel: OrientedBox, ink: Color, paper: Color, dash: PathEffect) {
+private fun DrawScope.drawSelection(vm: PhoneCanvas, sel: OrientedBox, ink: Color, paper: Color, dash: PathEffect) {
     withTransform({
         translate(vm.offset.x, vm.offset.y)
         rotate(sel.angle, pivot = Offset.Zero)
     }) { drawFrame(vm, vm.selectionFrame(sel), ink, paper, dash) }
 }
 
-/** Drawn in frame pixels (see [CanvasViewModel.toFramePx]). */
-private fun DrawScope.drawFrame(vm: CanvasViewModel, frame: Rect, ink: Color, paper: Color, dash: PathEffect) {
+/** Drawn in frame pixels (see [PhoneCanvas.toFramePx]). */
+private fun DrawScope.drawFrame(vm: PhoneCanvas, frame: Rect, ink: Color, paper: Color, dash: PathEffect) {
     drawRect(ink, frame.topLeft, frame.size, style = DrawStroke(1.dp.toPx(), pathEffect = dash))
     val half = 5.dp.toPx()
     for (h in Handle.entries) {

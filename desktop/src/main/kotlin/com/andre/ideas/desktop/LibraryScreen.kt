@@ -82,6 +82,8 @@ fun LibraryScreen(
     /** Opens a canvas: its id, and the folder a new one goes in. */
     onOpen: (String, String?) -> Unit,
     onSettings: () -> Unit,
+    /** Goes up each time the live sync takes in other devices' changes. */
+    liveChanges: Int = 0,
 ) {
     val scope = rememberCoroutineScope()
     var canvases by remember { mutableStateOf<List<CanvasMeta>?>(null) }
@@ -163,7 +165,7 @@ fun LibraryScreen(
         }
     }
 
-    LaunchedEffect(Unit) { reload() }
+    LaunchedEffect(liveChanges) { reload() }
 
     DisposableEffect(folder, here, selecting, confirming, moving, naming) {
         keys.handler = { e ->
@@ -491,7 +493,7 @@ private fun NameFolder(title: String, initial: String, colors: AppColors, onDone
 
 /** Colours, and how this computer reaches the phone. */
 @Composable
-fun SettingsScreen(library: Library, colors: AppColors, settings: DesktopSettings, onChange: (DesktopSettings) -> Unit, onBack: () -> Unit) {
+fun SettingsScreen(library: Library, live: DesktopSync, colors: AppColors, settings: DesktopSettings, onChange: (DesktopSettings) -> Unit, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var source by remember { mutableStateOf(PhoneSettings.source()) }
     var pairMessage by remember { mutableStateOf<String?>(null) }
@@ -511,7 +513,9 @@ fun SettingsScreen(library: Library, colors: AppColors, settings: DesktopSetting
                 }
             }
             Spacer(Modifier.height(16.dp))
-            Label("Phone", colors.ink, Type.body)
+            LiveSyncSettings(live, colors)
+            Spacer(Modifier.height(16.dp))
+            Label("Phone over USB", colors.ink, Type.body)
             Label("Using $source.", colors.dim, Type.detail)
             Label(
                 "To pair this computer on its own instead: plug the phone in, open Tool Manager on it, " +
@@ -519,8 +523,8 @@ fun SettingsScreen(library: Library, colors: AppColors, settings: DesktopSetting
                 colors.dim, Type.detail,
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Field(address, colors, 240.dp, "address")
-                Field(code, colors, 110.dp, "code")
+                SettingsField(address, colors, 240.dp, "address")
+                SettingsField(code, colors, 110.dp, "code")
                 TextButton("Pair", colors, plain = true, modifier = Modifier.border(1.dp, colors.ink)) {
                     pairMessage = "Pairing…"
                     scope.launch {
@@ -557,7 +561,7 @@ fun SettingsScreen(library: Library, colors: AppColors, settings: DesktopSetting
 }
 
 @Composable
-private fun Field(state: androidx.compose.foundation.text.input.TextFieldState, colors: AppColors, width: androidx.compose.ui.unit.Dp, hint: String) {
+internal fun SettingsField(state: androidx.compose.foundation.text.input.TextFieldState, colors: AppColors, width: androidx.compose.ui.unit.Dp, hint: String) {
     Box(Modifier.width(width).border(1.dp, colors.dim).padding(horizontal = 8.dp, vertical = 6.dp)) {
         if (state.text.isEmpty()) Label(hint, colors.dim, Type.body)
         BasicTextField(

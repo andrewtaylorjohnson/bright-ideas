@@ -1,5 +1,6 @@
 package com.andre.ideas
 
+import com.andre.ideas.model.UnreadableCanvas
 import com.andre.ideas.model.CanvasDoc
 import com.andre.ideas.model.TextBox
 import kotlinx.coroutines.runBlocking

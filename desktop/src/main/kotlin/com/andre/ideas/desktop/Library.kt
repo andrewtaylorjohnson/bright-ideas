@@ -1,5 +1,7 @@
 package com.andre.ideas.desktop
 
+import com.andre.ideas.LiveCanvases
+import com.andre.ideas.model.UnreadableCanvas
 import com.andre.ideas.model.CanvasDoc
 import com.andre.ideas.model.CanvasMeta
 import com.andre.ideas.model.Folder
@@ -28,7 +30,6 @@ import kotlin.math.roundToInt
  * sync (see [Merge]), and `.sync/folders-base.json` the folders.
  */
 /** A canvas whose file is there but can't be read: damaged, or saved by a newer version. */
-class UnreadableCanvas(cause: Throwable) : Exception("it can't be read (damaged, or from a newer version)", cause)
 
 class Library(val root: File) {
     private val canvases = File(root, "canvases").apply { mkdirs() }
@@ -105,11 +106,13 @@ class Library(val root: File) {
         val all = folders()
         val f = Folder(UUID.randomUUID().toString(), name, Folders.placeOf(parent, all), now, now)
         writeFolders(all + f)
+        LiveCanvases.onLocalChange(null)
         f
     }
 
     fun renameFolder(id: String, name: String) = synchronized(lock) {
         writeFolders(Folders.rename(folders(), id, name, System.currentTimeMillis()))
+        LiveCanvases.onLocalChange(null)
     }
 
     /** Moves canvases and folders into [target] (null: the main list). Canvases keep their dates. */
@@ -124,6 +127,8 @@ class Library(val root: File) {
             writeAtomically(File(dir(id), DOC), json.encodeToString(CanvasDoc.serializer(), doc.copy(folder = to)))
             writeAtomically(File(dir(id), META), json.encodeToString(CanvasMeta.serializer(), meta.copy(folder = to)))
         }
+        if (folderIds.isNotEmpty()) LiveCanvases.onLocalChange(null)
+        canvasIds.forEach { LiveCanvases.onLocalChange(it) }
     }
 
     /** Deletes canvases, and folders with everything in them. */
@@ -133,6 +138,8 @@ class Library(val root: File) {
         val inside = list().filter { Folders.placeOf(it.folder, all) in gone }.map { it.id }
         (canvasIds + inside).forEach { delete(it) }
         if (gone.isNotEmpty()) writeFolders(all.filter { it.id !in gone })
+        if (gone.isNotEmpty()) LiveCanvases.onLocalChange(null)
+        (canvasIds + inside).forEach { LiveCanvases.onLocalChange(it) }
     }
 
     private val folderBase = File(root, ".sync/folders-base.json")

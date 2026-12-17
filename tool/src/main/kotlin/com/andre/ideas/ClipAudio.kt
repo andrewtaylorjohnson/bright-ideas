@@ -12,28 +12,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.io.File
 
-/** The microphone and speaker, for audio clips. Light's audio on the phone; a stand-in in tests. */
-interface ClipAudio {
-    /** Microphone samples, mono 16-bit at [AUDIO_SAMPLE_RATE], for as long as it's collected. */
-    fun microphone(): Flow<ShortArray>
-
-    /** A player for one clip at a time. Make it on the main thread. */
-    fun newPlayer(): ClipPlayer
-}
-
-interface ClipPlayer {
-    /** Where playback is (ms), updated while playing. */
-    val position: Flow<Long>
-    val playing: Flow<Boolean>
-    /** True once the clip has played to its end. */
-    val ended: Flow<Boolean>
-    fun load(file: File)
-    fun play()
-    fun pause()
-    fun seekTo(ms: Long)
-    fun release()
-}
-
 /** [ClipAudio] through Light's SDK. */
 class LightClipAudio(private val audio: LightAudio) : ClipAudio {
     override fun microphone(): Flow<ShortArray> = audio.newCapture(

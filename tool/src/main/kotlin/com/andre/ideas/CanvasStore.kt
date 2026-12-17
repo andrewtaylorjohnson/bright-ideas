@@ -22,6 +22,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import com.andre.ideas.model.UnreadableCanvas
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.util.UUID
@@ -33,10 +34,7 @@ import java.util.UUID
  * folders; each canvas names its own folder). `shared/` is the folder LightOS's Tool
  * Manager can reach over USB, so the desktop app can sync it; nothing leaves the phone otherwise.
  */
-/** A canvas whose file is there but can't be read: damaged, or saved by a newer version. */
-class UnreadableCanvas(cause: Throwable) : Exception(cause)
-
-class CanvasStore(filesDir: File) {
+class CanvasStore(val filesDir: File) : CanvasFiles {
     private val root = File(filesDir, "shared/canvases").apply {
         // until v0.8.0 canvases sat in files/canvases, and before that they were files/notes
         if (!exists()) {
@@ -84,12 +82,12 @@ class CanvasStore(filesDir: File) {
     }
 
     /** Canvas [id]'s tool settings, or the defaults (a new canvas, or one never opened here). */
-    fun loadTools(id: String): ToolSettings =
+    override fun loadTools(id: String): ToolSettings =
         runCatching { json.decodeFromString<ToolSettings>(File(toolsDir, "$id.json").readText()) }
             .getOrNull() ?: ToolSettings()
 
     /** Saves canvas [id]'s tool settings in the background; only the latest is written. */
-    fun saveToolsLater(id: String, settings: ToolSettings) {
+    override fun saveTools(id: String, settings: ToolSettings) {
         synchronized(toolsPending) { toolsPending[id] = settings }
         val job = saveScope.launch {
             toolsLock.withLock {
@@ -125,10 +123,11 @@ class CanvasStore(filesDir: File) {
             writeFolders(readFolders() + folder)
             folder
         }
-    }
+    }.also { LiveCanvases.onLocalChange(null) }
 
     suspend fun renameFolder(id: String, name: String) = withContext(Dispatchers.IO) {
         lock.withLock { writeFolders(Folders.rename(readFolders(), id, name, System.currentTimeMillis())) }
+        LiveCanvases.onLocalChange(null)
     }
 
     /**
@@ -149,6 +148,13 @@ class CanvasStore(filesDir: File) {
                 writeAtomically(File(d, META), json.encodeToString(CanvasMeta.serializer(), meta.copy(folder = to)))
             }
         }
+        if (folderIds.isNotEmpty()) LiveCanvases.onLocalChange(null)
+        canvasIds.forEach { LiveCanvases.onLocalChange(it) }
+    }
+
+    /** Every folder, as stored, replaced by [folders] (the live sync's). */
+    suspend fun putFolders(folders: List<Folder>) = withContext(Dispatchers.IO) {
+        lock.withLock { writeFolders(folders) }
     }
 
     /** Deletes canvases, and folders with everything inside them. */
@@ -159,6 +165,8 @@ class CanvasStore(filesDir: File) {
             val inside = listCanvasesLocked().filter { Folders.placeOf(it.folder, folders) in gone }.map { it.id }
             (canvasIds + inside).forEach { dir(it).deleteRecursively() }
             if (gone.isNotEmpty()) writeFolders(folders.filter { it.id !in gone })
+            if (gone.isNotEmpty()) LiveCanvases.onLocalChange(null)
+            (canvasIds + inside).forEach { LiveCanvases.onLocalChange(it) }
         }
     }
 
@@ -167,7 +175,7 @@ class CanvasStore(filesDir: File) {
      * can't be read (damaged, or saved by a newer version), so it's never taken for an empty
      * canvas and saved over.
      */
-    suspend fun load(id: String): CanvasDoc? = withContext(Dispatchers.IO) {
+    override suspend fun load(id: String): CanvasDoc? = withContext(Dispatchers.IO) {
         lock.withLock {
             val f = File(dir(id), DOC)
             if (!f.exists()) return@withLock null
@@ -180,7 +188,7 @@ class CanvasStore(filesDir: File) {
     }
 
     /** Saves in the background, so leaving a canvas never drops the last change. */
-    fun saveLater(doc: CanvasDoc, viewOnly: Boolean = false) {
+    override fun saveLater(doc: CanvasDoc, viewOnly: Boolean) {
         // a failed save (storage full) mustn't crash the tool; the next change tries again
         val job = saveScope.launch { runCatching { if (viewOnly) saveView(doc) else save(doc) } }
         synchronized(pending) { pending += job }
@@ -188,7 +196,7 @@ class CanvasStore(filesDir: File) {
     }
 
     /** Waits for background saves, so the list shows the latest titles. */
-    suspend fun awaitSaves() {
+    override suspend fun awaitSaves() {
         synchronized(pending) { pending.toList() }.forEach { it.join() }
     }
 
@@ -231,7 +239,7 @@ class CanvasStore(filesDir: File) {
      * Deletes photos and audio clips no element points at any more (left over from deletes, once
      * undo is gone), and any recording left half-written.
      */
-    suspend fun pruneImages(doc: CanvasDoc) = withContext(Dispatchers.IO) {
+    override suspend fun pruneImages(doc: CanvasDoc) = withContext(Dispatchers.IO) {
         lock.withLock {
             val used = mediaFiles(doc.elements)
             imageDir(doc.id).listFiles().orEmpty().filter { it.name !in used }.forEach { it.delete() }
@@ -242,7 +250,7 @@ class CanvasStore(filesDir: File) {
      * Copies a photo into the canvas, upright and at most [MAX_EDGE] pixels on its long side.
      * Returns the stored file name and its pixel size.
      */
-    suspend fun importImage(canvasId: String, bytes: ByteArray): Triple<String, Int, Int>? = withContext(Dispatchers.IO) {
+    override suspend fun importImage(canvasId: String, bytes: ByteArray): Triple<String, Int, Int>? = withContext(Dispatchers.IO) {
         runCatching {
             val bitmap = decodeSampled(bytes, MAX_EDGE) ?: return@withContext null
             val upright = rotateForExif(bitmap, bytes)
@@ -253,13 +261,13 @@ class CanvasStore(filesDir: File) {
         }.getOrNull() // out of memory or storage: the photo just isn't added
     }
 
-    fun imageFile(canvasId: String, name: String) = File(imageDir(canvasId), name)
+    override fun imageFile(canvasId: String, name: String) = File(imageDir(canvasId), name)
 
     /**
      * Keeps copies of [names] (media files of [canvasId]) for pasting later, replacing what the
      * last copy kept. Runs in the background, past the canvas closing; [pasteMedia] waits for it.
      */
-    fun clipMedia(canvasId: String, names: Set<String>) {
+    override fun clipMedia(canvasId: String, names: Set<String>) {
         val job = saveScope.launch {
             lock.withLock {
                 runCatching {
@@ -275,7 +283,7 @@ class CanvasStore(filesDir: File) {
     }
 
     /** Puts the kept copies of [names] into [canvasId]'s media folder, where they're missing. */
-    suspend fun pasteMedia(canvasId: String, names: Set<String>) {
+    override suspend fun pasteMedia(canvasId: String, names: Set<String>) {
         clipJob?.join()
         if (names.isEmpty()) return
         withContext(Dispatchers.IO) {
@@ -290,7 +298,7 @@ class CanvasStore(filesDir: File) {
     }
 
     /** Starts a new recording for [canvasId]: samples go to a hidden file until [ClipWriter.finish]. */
-    fun newRecording(canvasId: String): ClipWriter = ClipWriter(imageDir(canvasId).apply { mkdirs() })
+    override fun newRecording(canvasId: String): ClipWriter = ClipWriter(imageDir(canvasId).apply { mkdirs() })
 
     private fun writeAtomically(file: File, text: String) {
         // dot-prefixed, so Tool Manager (and the desktop sync) never lists a half-written file

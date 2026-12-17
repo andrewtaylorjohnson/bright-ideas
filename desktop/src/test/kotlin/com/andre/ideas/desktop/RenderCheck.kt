@@ -75,6 +75,16 @@ fun main(args: Array<String>) {
     shot(File(out, "library.png")) {
         LibraryScreen(library, colors, SyncStatus().apply { message = "3 from the phone" }, keys, null, {}, { _, _ -> }, {})
     }
+    // Settings, not yet paired for live sync, and a pairing QR code
+    val live = DesktopSync(library, java.nio.file.Files.createTempDirectory("render-sync").toFile())
+    shot(File(out, "settings.png")) {
+        SettingsScreen(library, live, colors, DesktopSettings(), {}, {})
+    }
+    shot(File(out, "pairing-qr.png")) {
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(colors.paper)) {
+            QrCode(com.andre.ideas.SyncClient.qrText(com.andre.ideas.PairingCode("https://bright-ideas.example.workers.dev", "123456")), androidx.compose.ui.Modifier.size(240.dp))
+        }
+    }
     // folders: one on the main list holding a folder and a canvas
     val work = library.createFolder("Work", null)
     library.createFolder("Old projects", work.id)

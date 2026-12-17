@@ -30,6 +30,27 @@ class CanvasEditorTest {
     }
 
     @Test
+    fun anotherDevicesChangesStayWhenUndoing() {
+        val e = editor()
+        val mine = e.addText(0f, 0f, "mine", 20f, 500f)!!
+        e.addStroke(line(0f, 50f, 100f, 50f), 4f)
+        // another device adds a stroke and changes my text
+        val theirs = Stroke("theirs", line(0f, 90f, 10f, 90f), 2f)
+        e.applyRemote(mapOf("theirs" to theirs, mine.id to mine.copy(text = "edited there")), null)
+        assertEquals(3, e.elements.size)
+        // undoing my own two steps leaves their changes alone
+        assertTrue(e.undo())
+        assertTrue(e.undo())
+        assertEquals(listOf("theirs"), e.elements.map { it.id })
+        assertTrue(e.redo())
+        assertEquals("edited there", (e.elements.first { it.id == mine.id } as TextBox).text)
+        // and a delete from there stays deleted, even through redo
+        e.applyRemote(mapOf(mine.id to null), null)
+        assertTrue(e.redo())
+        assertTrue(e.elements.none { it.id == mine.id })
+    }
+
+    @Test
     fun undoHistoryIsCapped() {
         val e = editor()
         repeat(CanvasEditor.MAX_UNDO + 20) { e.addStroke(line(0f, it.toFloat(), 10f, it.toFloat()), 2f) }

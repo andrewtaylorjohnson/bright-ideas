@@ -241,7 +241,7 @@ fun CanvasView(state: EditorState, colors: AppColors, modifier: Modifier = Modif
                                     if (mode == 0) {
                                         if (b.isPrimaryPressed && state.onRecordingDot(p)) {
                                             // the live clip's record dot stops recording
-                                            state.finishRecording()
+                                            state.stopRecording()
                                         } else if (b.isPrimaryPressed) {
                                             mode = 1
                                             state.onDown(p)

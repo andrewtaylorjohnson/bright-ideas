@@ -379,7 +379,7 @@ const val TEXT_BAR_WIDTH = 20f
  * Either way it's kept on the canvas.
  */
 @Composable
-fun SelectionMenu(vm: CanvasViewModel) {
+fun SelectionMenu(vm: PhoneCanvas) {
     @Suppress("UNUSED_VARIABLE")
     val v = vm.version // follows the selection as it changes
     if (!vm.selectionMenu || vm.textEdit != null) return
@@ -425,7 +425,7 @@ fun SelectionMenu(vm: CanvasViewModel) {
 
 /** The option bar for whichever [Popup] is open. */
 @Composable
-fun PopupContent(popup: Popup, vm: CanvasViewModel) {
+fun PopupContent(popup: Popup, vm: PhoneCanvas) {
     val button = OPTION_BUTTON.gridUnitsAsDp()
     val row = OPTION_ROW.gridUnitsAsDp()
     when (popup) {

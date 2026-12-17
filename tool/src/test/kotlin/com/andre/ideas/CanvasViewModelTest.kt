@@ -16,9 +16,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /** Drives the canvas the way fingers do, without a screen. */
-class CanvasViewModelTest {
-    private fun vm(id: String = "n", store: CanvasStore = CanvasStore(Files.createTempDirectory("ideas").toFile())): CanvasViewModel {
-        return CanvasViewModel(id, store) { null }.apply {
+class PhoneCanvasTest {
+    private fun vm(id: String = "n", store: CanvasStore = CanvasStore(Files.createTempDirectory("ideas").toFile())): PhoneCanvas {
+        return PhoneCanvas(id, store) { null }.apply {
             viewport = IntSize(1000, 1000)
             // what a 3x phone screen gives (see CanvasSurface)
             touchSlop = 30f
@@ -31,13 +31,13 @@ class CanvasViewModelTest {
     }
 
     /** One finger going down at the first point, through the rest, and lifting at the last. */
-    private fun CanvasViewModel.swipe(points: List<Offset>) {
+    private fun PhoneCanvas.swipe(points: List<Offset>) {
         onDown(points.first())
         points.drop(1).forEach { onMove(it) }
         onUp(points.last())
     }
 
-    private fun CanvasViewModel.tap(p: Offset) = swipe(listOf(p, p))
+    private fun PhoneCanvas.tap(p: Offset) = swipe(listOf(p, p))
 
     @Test
     fun eachCanvasKeepsItsOwnToolSettingsAndANewOneStartsOnSelect() {
@@ -434,7 +434,7 @@ class CanvasViewModelTest {
             override fun newPlayer() = player
         }
         val dir: File = Files.createTempDirectory("ideas").toFile()
-        val v = CanvasViewModel("n", CanvasStore(dir), audio) { null }.apply {
+        val v = PhoneCanvas("n", CanvasStore(dir), audio) { null }.apply {
             viewport = IntSize(1000, 1000)
             touchSlop = 30f
             handleRadius = 60f
